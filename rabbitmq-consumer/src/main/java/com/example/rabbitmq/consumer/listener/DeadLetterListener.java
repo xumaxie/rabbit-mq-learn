@@ -1,6 +1,7 @@
 package com.example.rabbitmq.consumer.listener;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
@@ -52,8 +53,10 @@ public class DeadLetterListener {
 
         if ("reject".equals(action)) {
             // 直接拒绝（不重试）
+            // 这里抛出特定异常，配合 retryContainerFactory 中的异常分类，
+            // 可以跳过重试拦截器，直接走 reject(requeue=false) → 死信队列。
             log.warn("[DeadLetterListener] 直接拒绝消息: {}", body);
-            throw new RuntimeException("直接拒绝，不重试");
+            throw new AmqpRejectAndDontRequeueException("直接拒绝，不重试");
         }
 
         log.info("[DeadLetterListener] 正常消费: {}", body);

@@ -1,5 +1,6 @@
 package com.example.rabbitmq.consumer.config;
 
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.config.RetryInterceptorBuilder;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -8,6 +9,7 @@ import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.retry.interceptor.RetryOperationsInterceptor;
+import org.springframework.retry.policy.SimpleRetryPolicy;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -169,9 +171,16 @@ public class RabbitConsumerConfig {
         factory.setAcknowledgeMode(org.springframework.amqp.core.AcknowledgeMode.AUTO);
         factory.setPrefetchCount(1);
 
-        // 配置重试拦截器
+        Map<Class<? extends Throwable>, Boolean> retryableExceptions = new HashMap<>();
+        // 显式标记为 "直接拒绝" 的异常不参与重试，立刻进入死信流程。
+        retryableExceptions.put(AmqpRejectAndDontRequeueException.class, false);
+        SimpleRetryPolicy retryPolicy = new SimpleRetryPolicy(3, retryableExceptions, true, true);
+
+        // 配置重试拦截器：
+        //   - 普通业务异常：最多 3 次
+        //   - AmqpRejectAndDontRequeueException：0 次重试，直接 reject(requeue=false)
         RetryOperationsInterceptor retryInterceptor = RetryInterceptorBuilder.stateless()
-                .maxAttempts(3)                          // 最大尝试次数（1次正常 + 2次重试）
+                .retryPolicy(retryPolicy)
                 .backOffOptions(1000, 2.0, 10000)        // 初始间隔1s, 倍数2.0, 最大间隔10s
                 .recoverer(new RejectAndDontRequeueRecoverer()) // 重试耗尽后拒绝消息（进入死信队列）
                 .build();
