@@ -1,0 +1,99 @@
+server:
+  port: 8082
+
+spring:
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    virtual-host: /
+
+    # ========== 消费者配置 ==========
+    listener:
+      # ===== SimpleRabbitListenerContainerFactory 配置 =====
+      # @RabbitListener 默认使用 simple 容器工厂
+      # simple 模式：使用内部线程池管理消费者线程，多个消费者共享线程池
+      simple:
+        # ----- acknowledge-mode: 消息确认模式 -----
+        # 决定消费者如何告诉 RabbitMQ "这条消息我处理完了"
+        #
+        # 三种取值：
+        #   auto:   自动确认（默认值）。消息投递给消费者后，RabbitMQ 立即标记为已确认
+        #           优点：简单   缺点：消费者抛异常时消息已经丢了，无法重试
+        #   manual: 手动确认。需要在代码中显式调用：
+        #           channel.basicAck(tag, false)      → 确认成功
+        #           channel.basicNack(tag, false, requeue) → 批量否定
+        #           channel.basicReject(tag, requeue) → 单条否定
+        #           ★ 生产环境推荐！可以精确控制每条消息的确认状态
+        #   none:   不确认，效果等同于 auto
+        acknowledge-mode: manual
+
+        # ----- prefetch: 预取数量 -----
+        # 消费者每次从队列预取多少条消息到本地缓存
+        #
+        # 工作原理：
+        #   RabbitMQ 一次性推送 prefetch 条消息到消费者本地缓存
+        #   消费者依次处理，每 ack 一条，RabbitMQ 再补推送一条
+        #
+        # 默认值是 250
+        #   → 吞吐量高，但可能导致消息分配不均匀
+        #
+        # 设为 1（公平分发）：
+        #   → 每次只取一条，处理完 ack 后再取下一条
+        #   → 慢的消费者不会积压消息，快的消费者不会被饿死
+        #
+        # ⚠️ 注意：prefetch 只在 acknowledge-mode=manual 时有意义
+        #    auto 模式下消息立即确认，RabbitMQ 会不停推送，prefetch 不生效
+        prefetch: 1
+
+        # ----- concurrency / max-concurrency: 消费者线程数 -----
+        # concurrency: 初始消费者线程数（每个 @RabbitListener 方法启动的线程数）
+        #   例：设为 3，一个 Listener 方法会有 3 个线程并发消费同一个队列
+        # max-concurrency: 最大消费者线程数（动态扩容上限）
+        #   当队列消息积压时，Spring 自动增加线程，最高到这个值
+        #   消息量下降后自动缩减回 concurrency
+        #
+        # ⚠️ 多消费者线程会破坏消息顺序！要保证顺序请设为 1
+        concurrency: 1
+        max-concurrency: 5
+
+        # ----- retry: 消费者本地重试配置 -----
+        # ⚠️ 重要概念区分：
+        #   "本地重试" ≠ "消息重新入队(requeue)"
+        #
+        #   本地重试：消费者抛异常后，在消费者 JVM 内部重试，消息一直留在本地
+        #            重试期间消息对其他消费者不可见
+        #            所有重试失败后，才执行最终处理（reject 或进死信队列）
+        #
+        #   消息重新入队：通过 channel.basicNack(msg, false, true)
+        #                消息回到队列尾部，可以被任何消费者重新拿到
+        #                注意：requeue 可能导致消息反复进出队列，不如本地重试可控
+        #
+        # ⚠️ 本项目中重试通过自定义 ContainerFactory 实现（见 RabbitConsumerConfig），
+        #    而不是在这里全局启用。这里注释掉作为配置参考：
+        #
+        # retry:
+        #   enabled: true              # 是否开启本地重试
+        #   max-attempts: 3            # 最大尝试次数（包含第一次正常调用，即 1次正常+2次重试=3次）
+        #   initial-interval: 1000     # 第一次重试的等待时间（毫秒）
+        #   multiplier: 2.0            # 重试间隔倍数（指数退避）
+        #                              # 实际等待：1000ms → 2000ms → 4000ms（不超过 max-interval）
+        #   max-interval: 10000        # 重试等待时间的上限（毫秒）
+
+      # ===== DirectRabbitListenerContainerFactory 配置 =====
+      # direct 和 simple 的核心区别在于线程模型：
+      #
+      #   simple:  内部线程池管理，多个消费者共享线程
+      #            适合：大量消费者、轻量级处理的场景
+      #            默认选项，大多数场景够用
+      #
+      #   direct:  每个消费者独占一个线程，消费者直接调用 channel.basicConsume
+      #            更接近原生 RabbitMQ Java 客户端的用法
+      #            适合：需要精确控制消费行为、长连接维持的场景
+      #            资源消耗更大（每个消费者一个线程）
+      #
+      # direct:
+      #   acknowledge-mode: manual
+      #   # consumers-per-queue: 每个队列的消费者数量（替代 concurrency）
+      #   consumers-per-queue: 3

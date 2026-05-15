@@ -1,0 +1,49 @@
+server:
+  port: 8081
+
+spring:
+  rabbitmq:
+    # ========== 基础连接配置 ==========
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+
+    # virtual-host: 虚拟主机，类似于"命名空间"的概念
+    # 一个 RabbitMQ 实例可以有多个 virtual-host，每个 vhost 下的交换机、队列相互隔离
+    # 默认值是 "/"（根 vhost）
+    # 使用场景：开发/测试/生产环境共用一个 RabbitMQ 时，用不同 vhost 隔离
+    virtual-host: /
+
+    # ========== 生产者可靠性配置 ==========
+
+    # publisher-confirm-type: 生产者确认模式
+    # 作用：确认消息是否成功到达【交换机(Exchange)】
+    #
+    # 三种取值：
+    #   none:       关闭确认（默认值）。消息发出去就不管了，可能丢消息都不知道
+    #   correlated: 异步回调模式。每条消息发送后，RabbitMQ 异步回调 ConfirmCallback
+    #               回调中可以拿到 CorrelationData，从而知道是【哪条消息】被确认了
+    #               ★ 生产环境推荐，性能好且可靠
+    #   simple:     同步阻塞等待确认，性能差，一般不用
+    #
+    # 对应代码：需要实现 RabbitTemplate.ConfirmCallback 接口
+    # 触发时机：每次调用 rabbitTemplate.convertAndSend() 后
+    publisher-confirm-type: correlated
+
+    # publisher-returns: 消息退回机制
+    # 作用：当消息成功到达交换机，但交换机无法路由到任何队列时，触发退回回调
+    #
+    # 举例：交换机存在，但 routing key 写错了，匹配不到任何队列
+    # 如果不开启：这条消息就被悄悄丢弃了，生产者完全不知道
+    # 如果开启：消息会被退回给生产者，触发 ReturnsCallback
+    #
+    # ⚠️ 注意：只处理"路由失败"的情况。交换机不存在的情况由 confirm callback 处理
+    # 对应代码：需要实现 RabbitTemplate.ReturnsCallback 接口
+    publisher-returns: true
+
+    template:
+      # mandatory: 等同于 publisher-returns 的补充开关
+      # true:  消息无法路由时，触发 return callback（配合 publisher-returns: true 使用）
+      # false: 消息无法路由时，直接丢弃（即使开了 publisher-returns 也不触发回调）
+      mandatory: true

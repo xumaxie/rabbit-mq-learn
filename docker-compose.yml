@@ -1,0 +1,35 @@
+version: '3.8'
+
+# `services` 下面定义要启动的容器服务
+services:
+  # 这里定义一个名为 `rabbitmq` 的服务
+  rabbitmq:
+    # `build` 表示不要直接拉现成镜像，而是根据本项目里的 Dockerfile 自己构建镜像
+    build:
+      # 构建镜像时使用当前目录作为上下文（`.` 就是项目根目录）
+      context: .
+      # 指定使用哪个 Dockerfile 来构建镜像
+      # 这里会使用 `Dockerfile.rabbitmq`，也就是带延迟消息插件的 RabbitMQ 镜像
+      dockerfile: Dockerfile.rabbitmq
+    # 容器启动后的名字，方便你用 `docker ps`、`docker logs` 查看
+    container_name: rabbitmq-learn
+    # 端口映射：`宿主机端口:容器端口`
+    # 左边是你电脑访问的端口，右边是容器里 RabbitMQ 实际监听的端口
+    ports:
+      - "5672:5672"      # AMQP 协议端口（Spring Boot 连接用）
+      - "15672:15672"    # 管理界面端口（浏览器访问 http://localhost:15672）
+    # 给容器设置环境变量
+    # RabbitMQ 第一次启动时，会用这两个变量创建默认账号密码
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    # 数据卷挂载
+    # 作用：把 RabbitMQ 的数据目录持久化到 Docker volume
+    # 这样即使容器删掉了，只要 volume 还在，消息/配置数据通常还能保留
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+# 这里声明一个名为 `rabbitmq-data` 的 Docker volume
+# 上面 `volumes` 用到它时，Docker 会自动创建
+volumes:
+  rabbitmq-data:

@@ -1,0 +1,8 @@
+FROM rabbitmq:3.12-management
+
+# 下载延迟消息交换机插件（用于延迟队列演示）
+# 插件版本必须与 RabbitMQ 版本匹配：3.12.x 对应 v3.12.0
+ADD https://github.com/rabbitmq/rabbitmq-delayed-message-exchange/releases/download/v3.12.0/rabbitmq_delayed_message_exchange-3.12.0.ez /opt/rabbitmq/plugins/
+
+# 启用插件
+RUN rabbitmq-plugins enable --offline rabbitmq_delayed_message_exchange
