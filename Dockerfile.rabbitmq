@@ -4,5 +4,8 @@ FROM rabbitmq:3.12-management
 # 插件版本必须与 RabbitMQ 版本匹配：3.12.x 对应 v3.12.0
 ADD https://github.com/rabbitmq/rabbitmq-delayed-message-exchange/releases/download/v3.12.0/rabbitmq_delayed_message_exchange-3.12.0.ez /opt/rabbitmq/plugins/
 
-# 启用插件
-RUN rabbitmq-plugins enable --offline rabbitmq_delayed_message_exchange
+# 远程 ADD 下来的文件默认权限过严（容器内实测为 600 root:root），
+# RabbitMQ 启动时会因为无法读取插件文件而导致插件不生效。
+# 先放开读取权限，再离线启用插件。
+RUN chmod 644 /opt/rabbitmq/plugins/rabbitmq_delayed_message_exchange-3.12.0.ez \
+    && rabbitmq-plugins enable --offline rabbitmq_delayed_message_exchange

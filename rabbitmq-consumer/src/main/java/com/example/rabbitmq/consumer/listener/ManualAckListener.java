@@ -13,6 +13,11 @@ import org.springframework.stereotype.Component;
  *
  * 对应配置：spring.rabbitmq.listener.simple.acknowledge-mode: manual
  *
+ * deliveryTag 是 RabbitMQ 在投递消息给消费者时自动生成的一个递增序号（long 类型）
+ *      它的作用是标识一次投递，消费者用它告诉 RabbitMQ "我要确认/拒绝的是哪一条"
+ *      它是Channel 级别的（每个 AMQP Channel 独立计数，从 1 开始递增）
+ *
+ *
  * 手动 ACK 的三个 API：
  *   channel.basicAck(deliveryTag, multiple)
  *     → 确认消息处理成功
